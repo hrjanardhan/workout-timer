@@ -522,7 +522,7 @@ class CountdownAudio {
     const start = this.context.currentTime;
     const tone = this.context.createOscillator();
     const gain = this.context.createGain();
-    tone.frequency.value = 740;
+    tone.frequency.value = seconds === 1 ? 880 : 740;
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(0.16, start + 0.009);
     gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
