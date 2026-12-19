@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1018">
+<title>Interval · Workout Timer</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    color: #f1f5fb;
+    background: #0b1018;
+    --panel: #141c29;
+    --inset: #101722;
+    --edge: #29374a;
+    --muted: #a1afc3;
+    --mint: #72f4cf;
+    --dark: #091d19;
+    --radius: 21px;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 85% 6%, #162839 0, transparent 41rem);
+  }
+
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+  h1, h2, p { margin: 0; }
+  h2 { font-size: 1.12rem; letter-spacing: -.02em; }
+  .wrap { width: min(1100px, calc(100% - 48px)); margin-inline: auto; }
+  .top { border-bottom: 1px solid var(--edge); }
+  .top .wrap { display: flex; justify-content: space-between; align-items: center; min-height: 70px; }
+  .brand { display: flex; gap: 11px; align-items: center; font-size: 1.06rem; font-weight: 800; letter-spacing: -.025em; }
+  .mark {
+    display: inline-grid;
+    place-items: center;
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    background: var(--mint);
+    color: var(--dark);
+  }
+  .mark::before {
+    content: "";
+    width: 11px; height: 11px;
+    border-top: 3px solid;
+    border-right: 3px solid;
+    transform: skew(-14deg);
+    box-shadow: -4px 4px 0 -2px var(--mint), -6px 6px 0 -2px var(--dark);
+  }
+  .view-label { color: var(--muted); font-size: .83rem; font-weight: 650; }
+  main { padding-block: 36px 56px; }
+  .intro { margin-bottom: 26px; }
+  h1 { font-size: clamp(2.15rem, 5vw, 3.65rem); line-height: 1.07; letter-spacing: -.065em; }
+  .intro p { color: var(--muted); margin-top: 11px; line-height: 1.5; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr); gap: 20px; align-items: start; }
+  .stack, aside { display: grid; gap: 16px; min-width: 0; }
+  .settings { grid-row: 1; }
+  .sidebar { grid-column: 2; grid-row: 1; }
+  .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); padding: 22px; min-width: 0; }
+  .panel h2 { margin-bottom: 17px; }
+  .totals {
+    overflow: hidden;
+    position: relative;
+    background: radial-gradient(ellipse at 110% -35%, #295b59 0, transparent 74%), var(--panel);
+  }
+  .totals::before {
+    content: "";
+    position: absolute;
+    top: -89px; right: -63px;
+    width: 212px; height: 212px;
+    border: 1px solid #72f4cf39;
+    border-radius: 50%;
+    box-shadow: 0 0 0 19px #72f4cf15, 0 0 0 39px #72f4cf0f, 0 0 0 59px #72f4cf08;
+    pointer-events: none;
+  }
+  .eyebrow { color: var(--muted); font-size: .72rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+  .total {
+    display: block;
+    margin-block: 7px 18px;
+    font-size: clamp(2.8rem, 6vw, 4rem);
+    line-height: 1;
+    font-weight: 750;
+    letter-spacing: -.06em;
+    font-variant-numeric: tabular-nums;
+  }
+  .total.compact { font-size: clamp(1.7rem, 7vw, 2.5rem); }
+  .primary, .secondary {
+    min-height: 46px;
+    padding: 10px 15px;
+    border-radius: 11px;
+    border: 1px solid var(--edge);
+    font-weight: 750;
+    line-height: 1.25;
+  }
+  .primary { background: var(--mint); color: var(--dark); border-color: transparent; }
+  .primary:hover:enabled { background: #a0ffe4; }
+  .secondary { background: var(--inset); color: inherit; }
+  .secondary:hover:enabled { background: #202f42; }
+  .wide { width: 100%; }
+  .count-fields, .names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+  .count-fields label, .names label, .jump-label { display: grid; gap: 6px; color: var(--muted); font-size: .82rem; font-weight: 650; }
+  input[type="number"], input[type="text"], select {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    background: var(--inset);
+    color: inherit;
+    border: 1px solid var(--edge);
+    border-radius: 9px;
+    padding: 7px 10px;
+  }
+  input::placeholder { color: #8899b1; }
+  input:invalid { border-color: #ff928e; }
+  .timings { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(48px, 6rem)); gap: 8px 12px; align-items: center; margin-top: 17px; }
+  .timing-label { font-size: .9rem; font-weight: 650; }
+  .timing-hint { color: var(--muted); font-size: .72rem; font-weight: 600; text-align: center; }
+  .timing-hint:first-child { text-align: left; }
+  .span-rest { grid-column: 2 / -1; }
+  .list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+  .list li {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    gap: 9px;
+    align-items: center;
+    min-height: 43px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 7px 9px;
+    color: #dce5f0;
+  }
+  .list li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--row-color); }
+  .list li[aria-current] { border-color: var(--mint); background: #172d31; font-weight: 750; }
+  .list li small { color: var(--muted); font-size: .75rem; text-align: right; }
+  .list li .active-detail { color: var(--mint); }
+  .list li:nth-child(1) { --row-color: #72f4cf; }
+  .list li:nth-child(2) { --row-color: #8aaeff; }
+  .list li:nth-child(3) { --row-color: #d1a4ff; }
+  .list li:nth-child(4) { --row-color: #f6bf81; }
+  .caption { color: var(--muted); font-size: .82rem; line-height: 1.45; margin-top: 11px; }
+  .error { color: #ffadab; }
+  details { border-top: 1px solid var(--edge); }
+  details:last-child { border-bottom: 1px solid var(--edge); }
+  summary { cursor: pointer; min-height: 46px; padding: 12px 0; font-weight: 700; }
+  .names { padding-bottom: 15px; }
+  .preferences { display: grid; gap: 0; }
+  .preferences label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    font-size: .89rem;
+    font-weight: 650;
+    min-height: 45px;
+  }
+  .preferences label + label { border-top: 1px solid var(--edge); }
+  .preferences input { width: 19px; height: 19px; margin: 0 3px; accent-color: var(--mint); }
+
+  .player { --phase: var(--mint); text-align: center; padding: clamp(18px, 4vw, 32px); }
+  .player[data-phase="off"] { --phase: #8cbdff; }
+  .player[data-phase$="break"] { --phase: #ddaaff; }
+  .position {
+    display: inline-block;
+    border: 1px solid var(--phase);
+    border-radius: 10px;
+    padding: 7px 12px;
+    color: var(--phase);
+    font-size: .85rem;
+    line-height: 1.4;
+    font-weight: 780;
+  }
+  .interval-title { margin: 13px 0 0; font-size: clamp(1.65rem, 4vw, 2.6rem); line-height: 1.08; letter-spacing: -.045em; overflow-wrap: anywhere; }
+  .timer-ring {
+    display: grid;
+    place-items: center;
+    width: min(100%, 292px);
+    aspect-ratio: 1;
+    margin: 20px auto;
+    padding: 7px;
+    border-radius: 50%;
+    background: conic-gradient(var(--phase) var(--progress, 100%), #2a3647 0);
+  }
+  .timer-face {
+    width: 100%; height: 100%;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    background: radial-gradient(ellipse at center, #192b39, #101722 73%);
+    border: 6px solid var(--panel);
+    border-radius: 50%;
+    overflow: hidden;
+  }
+  .timer-face .eyebrow { color: var(--phase); }
+  .clock {
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(2.9rem, 8vw, 5.05rem);
+    letter-spacing: -.07em;
+    line-height: 1;
+    font-weight: 750;
+  }
+  .clock.compact { font-size: clamp(1.25rem, 4vw, 2.4rem); }
+  .next { min-height: 47px; margin-bottom: 17px; overflow-wrap: anywhere; }
+  .next p { margin-top: 4px; line-height: 1.35; }
+  .actions { display: grid; gap: 9px; }
+  .action-row { display: flex; flex-wrap: wrap; gap: 9px; }
+  .action-row button { flex: 1 1 130px; }
+  .jump { text-align: left; margin-top: 14px; padding: 13px; background: var(--inset); border: 1px solid var(--edge); border-radius: 11px; }
+  .jump-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; align-items: end; }
+  .jump select { min-height: 46px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  @media (max-width: 730px) {
+    .wrap { width: calc(100% - 28px); }
+    .top .wrap { min-height: 59px; }
+    main { padding-top: 24px; }
+    .intro { margin-bottom: 18px; }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .settings, .sidebar { grid-column: 1; grid-row: auto; }
+    #setup .sidebar { display: contents; }
+    #setup .totals { grid-row: 1; }
+    #setup .workout-plan { grid-row: 3; }
+    #workout .sidebar, .stack { gap: 14px; }
+    .panel { padding: 17px; border-radius: 17px; }
+    .totals .total { margin-bottom: 13px; }
+    .timer-ring { width: min(100%, 244px); margin-block: 15px; }
+    .clock { font-size: clamp(2.85rem, 15vw, 4.45rem); }
+  }
+
+  @media (max-width: 355px) {
+    .names, .jump-row { grid-template-columns: minmax(0, 1fr); }
+    .timings { column-gap: 7px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>Interval</div>
+    <span class="view-label" id="view-label">Workout setup</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="setup" aria-labelledby="setup-title">
+    <div class="intro">
+      <h1 id="setup-title" tabindex="-1">Workout timer</h1>
+      <p>Warmup, Lower Body, Upper Body, and Core.</p>
+    </div>
+    <form id="config" class="layout">
+      <aside class="sidebar" aria-label="Workout summary">
+        <section class="panel totals" aria-labelledby="total-label">
+          <h2 class="eyebrow" id="total-label">Workout duration</h2>
+          <output id="total" class="total">39:15</output>
+          <button class="primary wide" id="start" type="submit">Start workout</button>
+          <p class="caption error" id="config-error" role="status" hidden></p>
+        </section>
+        <section class="panel workout-plan">
+          <h2>Workout order</h2>
+          <ol id="setup-order" class="list"></ol>
+        </section>
+      </aside>
+
+      <div class="stack settings">
+        <section class="panel" aria-labelledby="timings-title">
+          <h2 id="timings-title">Sets and intervals</h2>
+          <div class="count-fields">
+            <label>Sets per category<input name="sets" type="number" value="3" min="1" step="1" required></label>
+            <label>Exercises per set<input name="exercises" type="number" value="4" min="1" step="1" required></label>
+          </div>
+          <div class="timings">
+            <span class="timing-hint">Seconds</span>
+            <span class="timing-hint">ON</span>
+            <span class="timing-hint">OFF</span>
+            <span class="timing-label">Warmup</span>
+            <input aria-label="Warmup ON seconds" name="warmupOn" type="number" value="30" min="1" step="1" required>
+            <input aria-label="Warmup OFF seconds" name="warmupOff" type="number" value="15" min="0" step="1" required>
+            <span class="timing-label">First set</span>
+            <input aria-label="First set ON seconds" name="firstOn" type="number" value="40" min="1" step="1" required>
+            <input aria-label="First set OFF seconds" name="firstOff" type="number" value="20" min="0" step="1" required>
+            <span class="timing-label">Later sets</span>
+            <input aria-label="Later sets ON seconds" name="laterOn" type="number" value="35" min="1" step="1" required>
+            <input aria-label="Later sets OFF seconds" name="laterOff" type="number" value="15" min="0" step="1" required>
+            <label class="timing-label" for="set-break">Set break</label>
+            <input class="span-rest" id="set-break" aria-label="Set break seconds" name="setBreak" type="number" value="45" min="0" step="1" required>
+            <label class="timing-label" for="category-break">Category break</label>
+            <input class="span-rest" id="category-break" aria-label="Category break seconds" name="categoryBreak" type="number" value="90" min="0" step="1" required>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Exercise names</h2>
+          <div id="exercise-fields"></div>
+        </section>
+        <section class="panel">
+          <h2>Screen and sound</h2>
+          <div class="preferences">
+            <label>Keep screen on<input type="checkbox" data-preference="wake" checked></label>
+            <label>Countdown beeps<input type="checkbox" data-preference="sound" checked></label>
+          </div>
+        </section>
+      </div>
+    </form>
+  </section>
+
+  <section id="workout" aria-label="Workout" hidden>
+    <div class="layout">
+      <section class="panel player" id="player" aria-labelledby="interval-title">
+        <p class="position" id="position"></p>
+        <h1 class="interval-title" id="interval-title" tabindex="-1"></h1>
+        <div class="timer-ring" id="timer-ring">
+          <div class="timer-face">
+            <span class="eyebrow" id="phase"></span>
+            <span class="clock" id="clock" role="timer" aria-live="off" aria-label="Time remaining">0:00</span>
+          </div>
+        </div>
+        <div class="next" id="next"><span class="eyebrow">Up next</span><p id="next-title"></p></div>
+        <div class="actions">
+          <button class="primary" id="pause-resume" type="button">Pause</button>
+          <div class="action-row">
+            <button class="secondary" id="restart" type="button">Restart interval</button>
+            <button class="secondary" id="jump-toggle" type="button" aria-expanded="false" aria-controls="jump">Jump back</button>
+            <button class="secondary" id="start-over" type="button">Start over</button>
+          </div>
+        </div>
+        <div class="jump" id="jump" hidden>
+          <div class="jump-row">
+            <label class="jump-label">Earlier interval<select id="jump-target"></select></label>
+            <button class="secondary" id="jump-apply" type="button">Go to interval</button>
+          </div>
+        </div>
+        <p id="announcement" class="sr-only" role="status"></p>
+      </section>
+
+      <aside class="sidebar" aria-label="Workout details">
+        <section class="panel">
+          <h2>Workout order</h2>
+          <ol id="workout-order" class="list"></ol>
+        </section>
+        <section class="panel">
+          <h2>Screen and sound</h2>
+          <div class="preferences">
+            <label>Keep screen on<input type="checkbox" data-preference="wake" checked></label>
+            <label>Countdown beeps<input type="checkbox" data-preference="sound" checked></label>
+          </div>
+          <p class="caption" id="wake-status" role="status" hidden></p>
+          <p class="caption" id="sound-status" role="status" hidden></p>
+        </section>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+const categories = ["Lower Body", "Upper Body", "Core"];
+const warmupRounds = 3;
+const maxCount = 50;
+const maxSeconds = 24 * 60 * 60;
+const phases = {
+  on: "ON",
+  off: "OFF",
+  "set-break": "Set break",
+  "category-break": "Category break"
+};
+
+function formatTime(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const tail = String(seconds % 60).padStart(2, "0");
+  if (minutes < 60) return `${minutes}:${tail}`;
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${tail}`;
+}
+
+function buildTimeline(config, names) {
+  const timeline = [];
+
+  function add(phase, seconds, position) {
+    if (seconds > 0) timeline.push({ phase, duration: seconds * 1000, ...position });
+  }
+
+  for (let round = 1; round <= warmupRounds; round++) {
+    add("on", config.warmupOn, { round });
+    add("off", config.warmupOff, { round });
+  }
+
+  categories.forEach((category, categoryIndex) => {
+    for (let set = 1; set <= config.sets; set++) {
+      const on = set === 1 ? config.firstOn : config.laterOn;
+      const off = set === 1 ? config.firstOff : config.laterOff;
+
+      for (let exercise = 0; exercise < config.exercises; exercise++) {
+        const position = {
+          category, set, exercise, name: names[categoryIndex][exercise]?.trim() || `Exercise ${exercise + 1}`
+        };
+        add("on", on, position);
+        if (exercise < config.exercises - 1) add("off", off, position);
+      }
+
+      if (set < config.sets) add("set-break", config.setBreak, { category, set });
+    }
+
+    if (categoryIndex < categories.length - 1) {
+      add("category-break", config.categoryBreak, { category, set: config.sets });
+    }
+  });
+
+  return timeline;
+}
+
+class WorkoutTimer {
+  constructor() {
+    this.visit = 0;
+    this.reset();
+  }
+
+  reset() {
+    this.state = "ready";
+    this.timeline = [];
+    this.index = 0;
+    this.deadline = 0;
+    this.remaining = 0;
+  }
+
+  get interval() {
+    return this.timeline[this.index];
+  }
+
+  get next() {
+    return this.timeline[this.index + 1];
+  }
+
+  start(timeline, now) {
+    this.reset();
+    this.timeline = timeline;
+    this.state = "running";
+    this.load(0, now);
+  }
+
+  load(index, now) {
+    this.visit++;
+    this.index = index;
+    this.remaining = this.interval.duration;
+    if (this.state === "running") this.deadline = now + this.remaining;
+  }
+
+  advance(now) {
+    if (this.state !== "running") return;
+    while (now >= this.deadline) {
+      if (!this.next) {
+        this.index = this.timeline.length;
+        this.remaining = 0;
+        this.state = "completed";
+        return;
+      }
+      this.load(this.index + 1, this.deadline);
+    }
+    this.remaining = Math.min(this.interval.duration, this.deadline - now);
+  }
+
+  pause(now) {
+    this.advance(now);
+    if (this.state === "running") this.state = "paused";
+  }
+
+  resume(now) {
+    if (this.state !== "paused") return;
+    this.deadline = now + this.remaining;
+    this.state = "running";
+  }
+
+  restart(now) {
+    this.advance(now);
+    if (this.interval) this.load(this.index, now);
+  }
+
+  jumpBack(index, now) {
+    if (this.state !== "paused" && this.state !== "completed") return false;
+    if (!Number.isInteger(index) || index < 0 || index >= this.index) return false;
+    this.state = "paused";
+    this.load(index, now);
+    return true;
+  }
+}
+
+class CountdownAudio {
+  constructor(setStatus) {
+    this.setStatus = setStatus;
+    this.visit = -1;
+    this.played = new Set();
+  }
+
+  async enable() {
+    try {
+      this.context ??= new AudioContext();
+      if (this.context.state !== "running") await this.context.resume();
+      this.setStatus("");
+    } catch {
+      this.setStatus("Countdown sound is unavailable in this browser.");
+    }
+  }
+
+  stop() {
+    if (!this.tone) return;
+    this.tone.stop();
+    this.tone = null;
+  }
+
+  update(visit, seconds, enabled) {
+    if (visit !== this.visit) {
+      this.visit = visit;
+      this.played.clear();
+    }
+    if (!enabled || this.context?.state !== "running" || seconds < 1 || seconds > 5 || this.played.has(seconds)) return;
+
+    this.stop();
+    const start = this.context.currentTime;
+    const tone = this.context.createOscillator();
+    const gain = this.context.createGain();
+    tone.frequency.value = 740;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.16, start + 0.009);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+    tone.connect(gain).connect(this.context.destination);
+    tone.onended = () => {
+      tone.disconnect();
+      gain.disconnect();
+      if (this.tone === tone) this.tone = null;
+    };
+    tone.start(start);
+    tone.stop(start + 0.13);
+    this.tone = tone;
+    this.played.add(seconds);
+  }
+}
+
+class ScreenWakeLock {
+  constructor(setStatus) {
+    this.setStatus = setStatus;
+    this.wanted = false;
+    this.version = 0;
+  }
+
+  async update(wanted) {
+    if (wanted === this.wanted) return;
+    this.wanted = wanted;
+    const version = ++this.version;
+
+    if (!wanted) {
+      const lock = this.lock;
+      this.lock = null;
+      this.setStatus("");
+      if (lock) await lock.release().catch(() => {});
+      return;
+    }
+
+    this.setStatus("Keeping the screen on…");
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      if (version !== this.version) {
+        await lock.release();
+        return;
+      }
+      this.lock = lock;
+      lock.addEventListener("release", () => {
+        if (this.lock !== lock) return;
+        this.lock = null;
+        this.setStatus("Wake lock released. The screen may sleep.");
+      }, { once: true });
+      if (lock.released) {
+        this.lock = null;
+        this.setStatus("Wake lock released. The screen may sleep.");
+      } else {
+        this.setStatus("Screen wake lock active.");
+      }
+    } catch {
+      if (version === this.version) this.setStatus("Keep screen on is unavailable. The screen may sleep.");
+    }
+  }
+}
+
+const byId = id => document.getElementById(id);
+const form = byId("config");
+const setup = byId("setup");
+const workout = byId("workout");
+const player = byId("player");
+const position = byId("position");
+const intervalTitle = byId("interval-title");
+const clock = byId("clock");
+const jump = byId("jump");
+const jumpTarget = byId("jump-target");
+const jumpToggle = byId("jump-toggle");
+const pauseResume = byId("pause-resume");
+const restart = byId("restart");
+const numberInputs = [...form.querySelectorAll('input[type="number"]')];
+const preferences = { wake: true, sound: true };
+const exerciseNames = categories.map(() => []);
+const timer = new WorkoutTimer();
+const wakeLock = new ScreenWakeLock(message => status("wake-status", message));
+const audio = new CountdownAudio(message => status("sound-status", preferences.sound ? message : ""));
+const exerciseGroups = [];
+let exerciseCount = 0;
+let sessionConfig;
+let timeout;
+let renderedState;
+let renderedVisit;
+let previewOrder = [];
+
+function status(id, message) {
+  const element = byId(id);
+  if (element.textContent !== message) element.textContent = message;
+  element.hidden = !message;
+}
+
+function initForm() {
+  form.autocomplete = "off";
+  numberInputs.forEach(input => {
+    input.max = input.name === "sets" || input.name === "exercises" ? maxCount : maxSeconds;
+  });
+
+  for (const category of categories) {
+    const group = document.createElement("details");
+    const summary = document.createElement("summary");
+    const fields = document.createElement("div");
+    summary.textContent = category;
+    fields.className = "names";
+    exerciseGroups.push(fields);
+    group.append(summary, fields);
+    byId("exercise-fields").append(group);
+  }
+
+  for (const input of document.querySelectorAll("[data-preference]")) {
+    input.checked = preferences[input.dataset.preference];
+    input.addEventListener("change", () => changePreference(input));
+  }
+
+  renderSetup();
+}
+
+function resizeNameFields(count) {
+  if (count === exerciseCount) return;
+
+  exerciseGroups.forEach((fields, category) => {
+    while (fields.childElementCount > count) fields.lastElementChild.remove();
+    for (let index = fields.childElementCount; index < count; index++) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      const name = `Exercise ${index + 1}`;
+      label.append(name, input);
+      input.type = "text";
+      input.placeholder = name;
+      input.value = exerciseNames[category][index] ?? "";
+      input.addEventListener("input", () => {
+        exerciseNames[category][index] = input.value;
+      });
+      fields.append(label);
+    }
+  });
+
+  exerciseCount = count;
+}
+
+function readConfig() {
+  if (numberInputs.some(input => !input.validity.valid)) return null;
+  return Object.fromEntries(numberInputs.map(input => [input.name, input.valueAsNumber]));
+}
+
+function describeOrder(id, config, current) {
+  const list = byId(id);
+  const rows = ["Warmup", ...categories].map((name, index) => {
+    const row = document.createElement("li");
+    const label = document.createElement("span");
+    const detail = document.createElement("small");
+    label.textContent = name;
+    if (index === 0) {
+      detail.textContent = current?.round ? `Round ${current.round} of ${warmupRounds}` : `${warmupRounds} rounds`;
+    } else if (current?.category === name) {
+      detail.textContent = `Set ${current.set} of ${config.sets}`;
+    } else if (config) {
+      detail.textContent = `${config.sets} ${config.sets === 1 ? "set" : "sets"} · ${config.exercises}/set`;
+    }
+    if (current && (index === 0 ? current.round : current.category === name)) {
+      row.setAttribute("aria-current", "step");
+      detail.classList.add("active-detail");
+    }
+
+    row.append(label, detail);
+    return row;
+  });
+
+  list.replaceChildren(...rows);
+}
+
+function renderSetup() {
+  const countInput = form.elements.exercises;
+  if (countInput.validity.valid) resizeNameFields(countInput.valueAsNumber);
+
+  const config = readConfig();
+  const output = byId("total");
+  const invalid = numberInputs.find(input => !input.validity.valid);
+  const accessibleName = invalid && (invalid.getAttribute("aria-label") || invalid.labels[0].textContent);
+  status("config-error", invalid ? `${accessibleName.trim()}. ${invalid.validationMessage}` : "");
+  if (config) {
+    const timeline = buildTimeline(config, exerciseNames);
+    const total = timeline.reduce((sum, interval) => sum + interval.duration, 0);
+    output.value = formatTime(total / 1000);
+  } else {
+    output.value = "—";
+  }
+
+  output.classList.toggle("compact", output.value.length > 8);
+
+  const order = [config?.sets, config?.exercises];
+  if (order.some((value, index) => value !== previewOrder[index]) || !byId("setup-order").children.length) {
+    describeOrder("setup-order", config);
+    previewOrder = order;
+  }
+}
+
+function showView(showWorkout) {
+  setup.hidden = showWorkout;
+  workout.hidden = !showWorkout;
+  byId("view-label").textContent = showWorkout ? "Workout" : "Workout setup";
+  window.scrollTo(0, 0);
+}
+
+function locationLabel(interval) {
+  if (interval.round) return `Warmup · Round ${interval.round} of ${warmupRounds}`;
+  if (interval.phase === "category-break") return `Completed · ${interval.category}`;
+  if (interval.phase === "set-break") return `Completed set · ${interval.category} · ${interval.set} of ${sessionConfig.sets}`;
+  return `Current set · ${interval.category} · ${interval.set} of ${sessionConfig.sets}`;
+}
+
+function titleFor(interval) {
+  if (interval.round) return "Warmup";
+  if (interval.phase === "on") return interval.name;
+  if (interval.phase === "off") return "Rest";
+  return phases[interval.phase];
+}
+
+function nextLabel(interval) {
+  if (!interval) return "Workout complete";
+  if (interval.round) return `Warmup round ${interval.round} · ${phases[interval.phase]}`;
+  if (interval.phase.endsWith("-break")) return phases[interval.phase];
+  if (interval.phase === "off") return "Rest";
+  return `${interval.category} · Set ${interval.set} · ${interval.name}`;
+}
+
+function jumpLabel(interval) {
+  const duration = formatTime(interval.duration / 1000);
+  if (interval.round) return `Round ${interval.round} · ${phases[interval.phase]} · ${duration}`;
+  if (interval.phase === "category-break") {
+    return `Category break · Up next ${categories[categories.indexOf(interval.category) + 1]} · ${duration}`;
+  }
+  if (interval.phase === "set-break") return `Set break · Up next set ${interval.set + 1} · ${duration}`;
+  return `${interval.exercise + 1}. ${interval.name} · ${phases[interval.phase]} · ${duration}`;
+}
+
+function renderJumpOptions() {
+  const groups = new Map();
+  const options = document.createDocumentFragment();
+  for (let index = 0; index < timer.index; index++) {
+    const interval = timer.timeline[index];
+    const groupName = interval.round ? "Warmup" : `${interval.category} · Set ${interval.set}`;
+    if (!groups.has(groupName)) {
+      const group = document.createElement("optgroup");
+      group.label = groupName;
+      groups.set(groupName, group);
+      options.append(group);
+    }
+    groups.get(groupName).append(new Option(jumpLabel(interval), String(index)));
+  }
+
+  jumpTarget.replaceChildren(options);
+  jumpTarget.value = String(timer.index - 1);
+}
+
+function showJump(open) {
+  jump.hidden = !open;
+  jumpToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    renderJumpOptions();
+    jumpTarget.focus();
+  }
+}
+
+function renderInterval() {
+  const current = timer.interval;
+  const complete = timer.state === "completed";
+  const phase = complete ? "Complete" : phases[current.phase];
+
+  player.dataset.phase = current?.phase ?? "complete";
+  position.hidden = complete;
+  position.textContent = current ? locationLabel(current) : "";
+  intervalTitle.textContent = current ? titleFor(current) : "Workout complete";
+  byId("phase").textContent = timer.state === "paused" ? `${phase} · Paused` : phase;
+  byId("next").hidden = complete;
+  byId("next-title").textContent = nextLabel(timer.next);
+
+  pauseResume.textContent = timer.state === "paused" ? "Resume" : "Pause";
+  pauseResume.hidden = complete;
+  restart.hidden = complete;
+  jumpToggle.disabled = timer.state === "running" || timer.index === 0;
+
+  describeOrder("workout-order", sessionConfig, current);
+
+  const intervalChanged = timer.visit !== renderedVisit;
+  const stateChanged = timer.state !== renderedState;
+  const announcement = complete ? "Workout complete" : `${locationLabel(current)}. ${titleFor(current)}. ${phase}.`;
+  if (intervalChanged || stateChanged) {
+    byId("announcement").textContent = timer.state === "paused" ? `Paused. ${announcement}` : announcement;
+  }
+  if (complete && stateChanged && !document.hidden) intervalTitle.focus({ preventScroll: true });
+  renderedState = timer.state;
+  renderedVisit = timer.visit;
+}
+
+function reconcileWakeLock() {
+  wakeLock.update(preferences.wake && timer.state === "running" && !document.hidden);
+}
+
+function updateWorkout() {
+  clearTimeout(timeout);
+  if (timer.state === "ready") return;
+
+  timer.advance(Date.now());
+  if (timer.state !== renderedState || timer.visit !== renderedVisit) renderInterval();
+
+  const seconds = Math.ceil(timer.remaining / 1000);
+  const time = formatTime(seconds);
+  if (clock.textContent !== time) {
+    clock.textContent = time;
+    clock.classList.toggle("compact", time.length > 5);
+  }
+  const progress = timer.interval ? 100 * timer.remaining / timer.interval.duration : 0;
+  byId("timer-ring").style.setProperty("--progress", `${progress}%`);
+
+  const cuesActive = timer.state === "running" && !document.hidden && preferences.sound;
+  if (!cuesActive) audio.stop();
+  audio.update(timer.visit, seconds, cuesActive);
+  reconcileWakeLock();
+
+  if (timer.state === "running" && !document.hidden) {
+    const untilNextSecond = timer.remaining - (seconds - 1) * 1000;
+    timeout = setTimeout(updateWorkout, Math.max(4, Math.min(60, untilNextSecond)));
+  }
+}
+
+function changePreference(input) {
+  const preference = input.dataset.preference;
+  preferences[preference] = input.checked;
+  for (const control of document.querySelectorAll(`[data-preference="${preference}"]`)) {
+    control.checked = input.checked;
+  }
+
+  if (preference === "sound") {
+    if (input.checked && timer.state === "running") audio.enable();
+    if (!input.checked) status("sound-status", "");
+  }
+  updateWorkout();
+}
+
+form.addEventListener("input", event => {
+  if (event.target.type === "number") renderSetup();
+});
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  const config = readConfig();
+  if (!config) return;
+  sessionConfig = config;
+  if (preferences.sound) audio.enable();
+  renderedState = undefined;
+  renderedVisit = undefined;
+  showView(true);
+  timer.start(buildTimeline(config, exerciseNames), Date.now());
+  updateWorkout();
+  intervalTitle.focus({ preventScroll: true });
+});
+
+pauseResume.addEventListener("click", () => {
+  if (timer.state === "running") {
+    timer.pause(Date.now());
+  } else {
+    showJump(false);
+    if (preferences.sound) audio.enable();
+    timer.resume(Date.now());
+  }
+  updateWorkout();
+});
+restart.addEventListener("click", () => {
+  showJump(false);
+  audio.stop();
+  timer.restart(Date.now());
+  updateWorkout();
+});
+jumpToggle.addEventListener("click", () => showJump(jump.hidden));
+byId("jump-apply").addEventListener("click", () => {
+  if (!jumpTarget.value || !timer.jumpBack(Number(jumpTarget.value), Date.now())) return;
+  showJump(false);
+  updateWorkout();
+  pauseResume.focus({ preventScroll: true });
+});
+byId("start-over").addEventListener("click", () => {
+  timer.reset();
+  clearTimeout(timeout);
+  audio.stop();
+  reconcileWakeLock();
+  showJump(false);
+  showView(false);
+  byId("setup-title").focus({ preventScroll: true });
+});
+document.addEventListener("visibilitychange", updateWorkout);
+
+initForm();
+</script>
+</body>
+</html>
