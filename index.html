@@ -124,7 +124,7 @@
   .timing-hint:first-child { text-align: left; }
   .span-rest { grid-column: 2 / -1; }
   .list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
-  .list li {
+  .list > li {
     display: grid;
     grid-template-columns: 8px minmax(0, 1fr) auto;
     gap: 9px;
@@ -135,20 +135,52 @@
     padding: 7px 9px;
     color: #dce5f0;
   }
-  .list li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--row-color); }
-  .list li[aria-current] { border-color: var(--mint); background: #172d31; font-weight: 750; }
-  .list li small { color: var(--muted); font-size: .75rem; text-align: right; }
-  .list li .active-detail { color: var(--mint); }
-  .list li:nth-child(1) { --row-color: #72f4cf; }
-  .list li:nth-child(2) { --row-color: #8aaeff; }
-  .list li:nth-child(3) { --row-color: #d1a4ff; }
-  .list li:nth-child(4) { --row-color: #f6bf81; }
+  .list > li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--row-color); }
+  .list > li[aria-current] { border-color: var(--mint); background: #172d31; font-weight: 750; }
+  .list > li small { color: var(--muted); font-size: .75rem; text-align: right; }
+  .list > li[aria-current] small { color: var(--mint); }
+  .list > li:nth-child(1) { --row-color: #72f4cf; }
+  .list > li:nth-child(2) { --row-color: #8aaeff; }
+  .list > li:nth-child(3) { --row-color: #d1a4ff; }
+  .list > li:nth-child(4) { --row-color: #f6bf81; }
   .caption { color: var(--muted); font-size: .82rem; line-height: 1.45; margin-top: 11px; }
   .error { color: #ffadab; }
   details { border-top: 1px solid var(--edge); }
   details:last-child { border-bottom: 1px solid var(--edge); }
   summary { cursor: pointer; min-height: 46px; padding: 12px 0; font-weight: 700; }
   .names { padding-bottom: 15px; }
+
+  .workout-plan .exercise-group { align-items: start; }
+  .exercise-group::before { margin-top: 14px; }
+  .exercise-group details { grid-column: 2 / -1; border: 0; min-width: 0; }
+  .exercise-group summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 7px;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    margin-block: -7px;
+    padding-block: 9px;
+  }
+  .exercise-group summary::-webkit-details-marker { display: none; }
+  .exercise-group summary::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
+    transform: rotate(-45deg);
+  }
+  .exercise-group details[open] summary::after { transform: rotate(45deg); }
+  .exercise-list {
+    margin: 10px 0 4px;
+    padding-inline-start: 1.45rem;
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 500;
+  }
+  .exercise-list li { padding: 4px 2px; overflow-wrap: anywhere; }
+  .exercise-list li[aria-current] { color: var(--mint); font-weight: 750; }
   .preferences { display: grid; gap: 0; }
   .preferences label {
     display: flex;
@@ -338,7 +370,7 @@
       </section>
 
       <aside class="sidebar" aria-label="Workout details">
-        <section class="panel">
+        <section class="panel workout-plan">
           <h2>Workout order</h2>
           <ol id="workout-order" class="list"></ol>
         </section>
@@ -670,30 +702,64 @@ function readConfig() {
   return Object.fromEntries(numberInputs.map(input => [input.name, input.valueAsNumber]));
 }
 
-function describeOrder(id, config, current) {
-  const list = byId(id);
-  const rows = ["Warmup", ...categories].map((name, index) => {
+function orderDetail(category, config, current) {
+  if (category === "Warmup") {
+    return current?.round ? `Round ${current.round} of ${warmupRounds}` : `${warmupRounds} rounds`;
+  }
+  if (current?.category === category) return `Set ${current.set} of ${config.sets}`;
+  if (!config) return "";
+  return `${config.sets} ${config.sets === 1 ? "set" : "sets"} · ${config.exercises}/set`;
+}
+
+function renderWorkoutOrder(id, config, timeline) {
+  const exercises = (timeline ?? []).filter(interval => interval.set === 1 && interval.phase === "on");
+  const rows = ["Warmup", ...categories].map(category => {
     const row = document.createElement("li");
     const label = document.createElement("span");
     const detail = document.createElement("small");
-    label.textContent = name;
-    if (index === 0) {
-      detail.textContent = current?.round ? `Round ${current.round} of ${warmupRounds}` : `${warmupRounds} rounds`;
-    } else if (current?.category === name) {
-      detail.textContent = `Set ${current.set} of ${config.sets}`;
-    } else if (config) {
-      detail.textContent = `${config.sets} ${config.sets === 1 ? "set" : "sets"} · ${config.exercises}/set`;
-    }
-    if (current && (index === 0 ? current.round : current.category === name)) {
-      row.setAttribute("aria-current", "step");
-      detail.classList.add("active-detail");
+    row.dataset.category = category;
+    label.textContent = category;
+    detail.textContent = orderDetail(category, config);
+    if (!timeline || category === "Warmup") {
+      row.append(label, detail);
+      return row;
     }
 
-    row.append(label, detail);
+    const group = document.createElement("details");
+    const summary = document.createElement("summary");
+    const list = document.createElement("ol");
+    group.open = true;
+    list.className = "exercise-list";
+    for (const interval of exercises.filter(interval => interval.category === category)) {
+      const item = document.createElement("li");
+      item.textContent = interval.name;
+      list.append(item);
+    }
+
+    summary.append(label, detail);
+    group.append(summary, list);
+    row.className = "exercise-group";
+    row.append(group);
     return row;
   });
 
-  list.replaceChildren(...rows);
+  byId(id).replaceChildren(...rows);
+}
+
+function highlightWorkoutOrder(current) {
+  const activeCategory = current?.round ? "Warmup" : current?.category;
+  for (const row of byId("workout-order").children) {
+    const category = row.dataset.category;
+    const active = category === activeCategory;
+    if (active) row.setAttribute("aria-current", "step");
+    else row.removeAttribute("aria-current");
+    row.querySelector("small").textContent = orderDetail(category, sessionConfig, current);
+
+    row.querySelector(".exercise-list [aria-current]")?.removeAttribute("aria-current");
+    if (active && current.phase === "on" && current.exercise !== undefined) {
+      row.querySelector(".exercise-list").children[current.exercise].setAttribute("aria-current", "true");
+    }
+  }
 }
 
 function renderSetup() {
@@ -717,7 +783,7 @@ function renderSetup() {
 
   const order = [config?.sets, config?.exercises];
   if (order.some((value, index) => value !== previewOrder[index]) || !byId("setup-order").children.length) {
-    describeOrder("setup-order", config);
+    renderWorkoutOrder("setup-order", config);
     previewOrder = order;
   }
 }
@@ -807,7 +873,7 @@ function renderInterval() {
   restart.hidden = complete;
   jumpToggle.disabled = timer.state === "running" || timer.index === 0;
 
-  describeOrder("workout-order", sessionConfig, current);
+  highlightWorkoutOrder(current);
 
   const intervalChanged = timer.visit !== renderedVisit;
   const stateChanged = timer.state !== renderedState;
@@ -877,7 +943,9 @@ form.addEventListener("submit", event => {
   renderedState = undefined;
   renderedVisit = undefined;
   showView(true);
-  timer.start(buildTimeline(config, exerciseNames), Date.now());
+  const timeline = buildTimeline(config, exerciseNames);
+  renderWorkoutOrder("workout-order", config, timeline);
+  timer.start(timeline, Date.now());
   updateWorkout();
   intervalTitle.focus({ preventScroll: true });
 });
