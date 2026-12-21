@@ -181,6 +181,42 @@
   }
   .exercise-list li { padding: 4px 2px; overflow-wrap: anywhere; }
   .exercise-list li[aria-current] { color: var(--mint); font-weight: 750; }
+  .exercise-picker { position: relative; min-width: 0; }
+  .exercise-picker label { display: block; margin-bottom: 6px; }
+  .exercise-picker-control { display: flex; gap: 5px; }
+  .exercise-picker-control .secondary { flex: none; min-width: 42px; min-height: 42px; padding: 6px; }
+  .exercise-suggestions {
+    position: absolute;
+    z-index: 2;
+    inset-inline: 0;
+    top: calc(100% + 4px);
+    margin: 0;
+    padding: 4px;
+    max-height: 12rem;
+    overflow: auto;
+    list-style: none;
+    background: var(--inset);
+    border: 1px solid var(--edge);
+    border-radius: 9px;
+    box-shadow: 0 9px 25px #0008;
+  }
+  .exercise-suggestions li { padding: 9px; cursor: pointer; overflow-wrap: anywhere; }
+  .exercise-suggestions li:hover, .exercise-suggestions [aria-selected="true"] { background: #203942; color: var(--mint); }
+  .edit-exercises { margin-top: 12px; }
+  .editor {
+    width: min(650px, calc(100% - 28px));
+    max-height: min(85dvh, 770px);
+    padding: 0;
+    color: inherit;
+    overflow: hidden;
+  }
+  .editor::backdrop { background: #070b13bc; }
+  .editor form { display: flex; flex-direction: column; max-height: inherit; }
+  .editor header, .editor footer { padding: 16px 20px; }
+  .editor header h2 { margin: 0; }
+  .editor footer { display: flex; justify-content: flex-end; gap: 9px; border-top: 1px solid var(--edge); }
+  .editor-fields { padding: 0 20px 12px; overflow-y: auto; }
+  .editor-fields:has(.exercise-suggestions:not([hidden])) { padding-bottom: 13rem; }
   .preferences { display: grid; gap: 0; }
   .preferences label {
     display: flex;
@@ -263,6 +299,10 @@
     .totals .total { margin-bottom: 13px; }
     .timer-ring { width: min(100%, 244px); margin-block: 15px; }
     .clock { font-size: clamp(2.85rem, 15vw, 4.45rem); }
+  }
+
+  @media (max-width: 480px) {
+    .names { grid-template-columns: minmax(0, 1fr); }
   }
 
   @media (max-width: 355px) {
@@ -373,6 +413,7 @@
         <section class="panel workout-plan">
           <h2>Workout order</h2>
           <ol id="workout-order" class="list"></ol>
+          <button class="secondary wide edit-exercises" id="edit-exercises" type="button" hidden>Edit exercises</button>
         </section>
         <section class="panel">
           <h2>Screen and sound</h2>
@@ -388,10 +429,45 @@
   </section>
 </main>
 
+<dialog class="panel editor" id="exercise-editor" aria-labelledby="exercise-editor-title">
+  <form id="exercise-editor-form" autocomplete="off">
+    <header>
+      <h2 id="exercise-editor-title" tabindex="-1" autofocus>Edit exercises</h2>
+    </header>
+    <div class="editor-fields" id="editor-fields"></div>
+    <footer>
+      <button class="secondary" id="cancel-exercises" type="button">Cancel</button>
+      <button class="primary" type="submit">Save names</button>
+    </footer>
+  </form>
+</dialog>
+
 <script>
 "use strict";
 
 const categories = ["Lower Body", "Upper Body", "Core"];
+const exerciseCatalog = [
+  [
+    ["Dumbbell Goblet Squat"], ["Dumbbell Romanian Deadlift", "RDL"],
+    ["Dumbbell Reverse Lunge"], ["Dumbbell Step-Up"], ["Dumbbell Calf Raise"], ["Glute Bridge"],
+    ["Sumo Squat"], ["Bulgarian Split Squat", "rear foot elevated split squat"],
+    ["Lateral Lunge", "side lunge"], ["Forward Lunge"]
+  ],
+  [
+    ["Dumbbell Floor Press"], ["One-Arm Dumbbell Row", "single arm row"], ["Dumbbell Shoulder Press"],
+    ["Dumbbell Lateral Raise"], ["Dumbbell Biceps Curl", "bicep curl"], ["Push-Up"],
+    ["Dumbbell Hammer Curl"], ["Renegade Row"],
+    ["Bent-Over Dumbbell Reverse Fly", "bend over flye", "rear delt fly"],
+    ["Arnold Press"], ["Bent-Over Dumbbell Row", "bend over row"], ["Prone Cobra"], ["Superman"],
+    ["Dumbbell Front Raise"], ["Dumbbell Triceps Extension", "tricep extension"],
+    ["Dumbbell Reverse Curl", "reverse grip curl", "pronated curl"]
+  ],
+  [
+    ["Plank"], ["Side Plank"], ["Dead Bug"], ["Bird Dog"], ["Reverse Crunch"], ["Hollow Hold"],
+    ["Flutter Kicks"], ["Russian Twist"], ["Lying Leg Raise"], ["Jackknife Sit-Up", "jack knife", "V-up"],
+    ["Dumbbell Plank Drag", "dumbbell drag", "plank pull through"], ["Bicycle Crunch", "bicycle kicks"]
+  ]
+];
 const warmupRounds = 3;
 const maxCount = 50;
 const maxSeconds = 24 * 60 * 60;
@@ -407,6 +483,10 @@ function formatTime(seconds) {
   const tail = String(seconds % 60).padStart(2, "0");
   if (minutes < 60) return `${minutes}:${tail}`;
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${tail}`;
+}
+
+function exerciseName(name, index) {
+  return name?.trim() || `Exercise ${index + 1}`;
 }
 
 function buildTimeline(config, names) {
@@ -428,7 +508,7 @@ function buildTimeline(config, names) {
 
       for (let exercise = 0; exercise < config.exercises; exercise++) {
         const position = {
-          category, set, exercise, name: names[categoryIndex][exercise]?.trim() || `Exercise ${exercise + 1}`
+          category, set, exercise, name: exerciseName(names[categoryIndex][exercise], exercise)
         };
         add("on", on, position);
         if (exercise < config.exercises - 1) add("off", off, position);
@@ -543,20 +623,34 @@ class CountdownAudio {
     this.tone = null;
   }
 
-  update(visit, seconds, enabled) {
+  update(visit, seconds, enabled, interval, remaining) {
     if (visit !== this.visit) {
       this.visit = visit;
       this.played.clear();
+      this.halfwayPassed = false;
     }
-    if (!enabled || this.context?.state !== "running" || seconds < 1 || seconds > 5 || this.played.has(seconds)) return;
+    const canPlay = enabled && this.context?.state === "running";
+    if (interval?.phase === "on" && interval.duration > 10000 && !this.halfwayPassed) {
+      const pastHalfway = interval.duration / 2 - remaining;
+      if (pastHalfway >= 0) {
+        this.halfwayPassed = true;
+        if (canPlay && pastHalfway <= 250 && seconds > 5) this.playTone(520, 0.10);
+      }
+    }
 
+    if (!canPlay || seconds < 1 || seconds > 5 || this.played.has(seconds)) return;
+    this.playTone(seconds === 1 ? 880 : 740, 0.16);
+    this.played.add(seconds);
+  }
+
+  playTone(frequency, volume) {
     this.stop();
     const start = this.context.currentTime;
     const tone = this.context.createOscillator();
     const gain = this.context.createGain();
-    tone.frequency.value = seconds === 1 ? 880 : 740;
+    tone.frequency.value = frequency;
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(0.16, start + 0.009);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.009);
     gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
     tone.connect(gain).connect(this.context.destination);
     tone.onended = () => {
@@ -567,7 +661,6 @@ class CountdownAudio {
     tone.start(start);
     tone.stop(start + 0.13);
     this.tone = tone;
-    this.played.add(seconds);
   }
 }
 
@@ -629,6 +722,8 @@ const jumpTarget = byId("jump-target");
 const jumpToggle = byId("jump-toggle");
 const pauseResume = byId("pause-resume");
 const restart = byId("restart");
+const editExercises = byId("edit-exercises");
+const exerciseEditor = byId("exercise-editor");
 const numberInputs = [...form.querySelectorAll('input[type="number"]')];
 const preferences = { wake: true, sound: true };
 const exerciseNames = categories.map(() => []);
@@ -649,6 +744,141 @@ function status(id, message) {
   element.hidden = !message;
 }
 
+let pickerId = 0;
+
+function createExercisePicker(category, index, value, onInput) {
+  const field = document.createElement("div");
+  const label = document.createElement("label");
+  const controls = document.createElement("div");
+  const input = document.createElement("input");
+  const browse = document.createElement("button");
+  const suggestions = document.createElement("ul");
+  const categoryName = categories[category];
+  const name = exerciseName("", index);
+  let activeIndex = -1;
+
+  field.className = "exercise-picker";
+  controls.className = "exercise-picker-control";
+  input.id = `exercise-picker-${++pickerId}`;
+  input.name = `${category}-${index}`;
+  input.type = "text";
+  input.placeholder = name;
+  input.value = value ?? "";
+  input.autocomplete = "off";
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+  label.htmlFor = input.id;
+  label.textContent = name;
+  suggestions.id = `${input.id}-suggestions`;
+  suggestions.className = "exercise-suggestions";
+  suggestions.hidden = true;
+  suggestions.setAttribute("role", "listbox");
+  suggestions.setAttribute("aria-label", `${categoryName} suggestions`);
+  input.setAttribute("aria-controls", suggestions.id);
+  browse.type = "button";
+  browse.className = "secondary";
+  browse.textContent = "▾";
+  browse.setAttribute("aria-label", `Browse ${categoryName} suggestions for ${name}`);
+  browse.setAttribute("aria-controls", suggestions.id);
+  browse.setAttribute("aria-expanded", "false");
+
+  function setExpanded(open) {
+    suggestions.hidden = !open;
+    for (const control of [input, browse]) control.setAttribute("aria-expanded", String(open));
+    if (!open) input.removeAttribute("aria-activedescendant");
+  }
+
+  function showSuggestions(query) {
+    const words = query.trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const matches = exerciseCatalog[category].filter(names => {
+      const searchable = names.join(" ").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+      return words.every(word => searchable.includes(word));
+    });
+    const options = matches.map(([name], index) => {
+      const option = document.createElement("li");
+      option.id = `${suggestions.id}-${index}`;
+      option.textContent = name;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", "false");
+      return option;
+    });
+    activeIndex = -1;
+    input.removeAttribute("aria-activedescendant");
+    suggestions.replaceChildren(...options);
+    suggestions.scrollTop = 0;
+    setExpanded(options.length > 0);
+  }
+
+  function choose(option) {
+    input.value = option.textContent;
+    onInput?.(input.value);
+    setExpanded(false);
+    input.focus({ preventScroll: true });
+  }
+
+  input.addEventListener("input", () => {
+    onInput?.(input.value);
+    showSuggestions(input.value);
+  });
+  input.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && !suggestions.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      setExpanded(false);
+    } else if (event.key === "Enter" && !suggestions.hidden) {
+      event.preventDefault();
+      if (activeIndex >= 0) choose(suggestions.children[activeIndex]);
+      else setExpanded(false);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (suggestions.hidden) showSuggestions("");
+      if (suggestions.hidden) return;
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const count = suggestions.childElementCount;
+      suggestions.children[activeIndex]?.setAttribute("aria-selected", "false");
+      activeIndex = activeIndex === -1 ? (direction > 0 ? 0 : count - 1) : (activeIndex + direction + count) % count;
+      const option = suggestions.children[activeIndex];
+      option.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", option.id);
+      if (option.offsetTop < suggestions.scrollTop) suggestions.scrollTop = option.offsetTop;
+      const lowerEdge = option.offsetTop + option.offsetHeight - suggestions.clientHeight;
+      if (lowerEdge > suggestions.scrollTop) suggestions.scrollTop = lowerEdge;
+    }
+  });
+  browse.addEventListener("click", () => {
+    if (suggestions.hidden) {
+      showSuggestions("");
+      input.focus({ preventScroll: true });
+    } else {
+      setExpanded(false);
+    }
+  });
+  field.addEventListener("focusout", event => {
+    if (!field.contains(event.relatedTarget)) setExpanded(false);
+  });
+  suggestions.addEventListener("mousedown", event => event.preventDefault());
+  suggestions.addEventListener("click", event => {
+    const option = event.target.closest('[role="option"]');
+    if (option) choose(option);
+  });
+
+  controls.append(input, browse);
+  field.append(label, controls, suggestions);
+  return field;
+}
+
+function createExerciseGroup(category) {
+  const group = document.createElement("details");
+  const summary = document.createElement("summary");
+  const fields = document.createElement("div");
+  summary.textContent = category;
+  fields.className = "names";
+  group.append(summary, fields);
+  return { group, fields };
+}
+
 function initForm() {
   form.autocomplete = "off";
   numberInputs.forEach(input => {
@@ -656,13 +886,8 @@ function initForm() {
   });
 
   for (const category of categories) {
-    const group = document.createElement("details");
-    const summary = document.createElement("summary");
-    const fields = document.createElement("div");
-    summary.textContent = category;
-    fields.className = "names";
+    const { group, fields } = createExerciseGroup(category);
     exerciseGroups.push(fields);
-    group.append(summary, fields);
     byId("exercise-fields").append(group);
   }
 
@@ -680,21 +905,59 @@ function resizeNameFields(count) {
   exerciseGroups.forEach((fields, category) => {
     while (fields.childElementCount > count) fields.lastElementChild.remove();
     for (let index = fields.childElementCount; index < count; index++) {
-      const label = document.createElement("label");
-      const input = document.createElement("input");
-      const name = `Exercise ${index + 1}`;
-      label.append(name, input);
-      input.type = "text";
-      input.placeholder = name;
-      input.value = exerciseNames[category][index] ?? "";
-      input.addEventListener("input", () => {
-        exerciseNames[category][index] = input.value;
-      });
-      fields.append(label);
+      fields.append(createExercisePicker(category, index, exerciseNames[category][index], value => {
+        exerciseNames[category][index] = value;
+      }));
     }
   });
 
   exerciseCount = count;
+}
+
+function openExerciseEditor() {
+  if (timer.state !== "paused") return;
+  const activeCategory = timer.interval.category ?? categories[0];
+  const groups = categories.map((category, index) => {
+    const { group, fields } = createExerciseGroup(category);
+    group.open = category === activeCategory;
+    for (let exercise = 0; exercise < sessionConfig.exercises; exercise++) {
+      fields.append(createExercisePicker(index, exercise, exerciseNames[index][exercise]));
+    }
+    return group;
+  });
+  byId("editor-fields").replaceChildren(...groups);
+  exerciseEditor.showModal();
+}
+
+function saveExerciseNames(event) {
+  event.preventDefault();
+  if (!exerciseEditor.open || timer.state !== "paused") return;
+
+  const submitted = new FormData(event.currentTarget);
+  for (const [index, category] of categories.entries()) {
+    const list = byId("workout-order").children[index + 1].querySelector(".exercise-list");
+    const setupInputs = exerciseGroups[index].querySelectorAll('input[type="text"]');
+    for (let exercise = 0; exercise < sessionConfig.exercises; exercise++) {
+      const value = submitted.get(`${index}-${exercise}`).trim();
+      exerciseNames[index][exercise] = value;
+      setupInputs[exercise].value = value;
+      list.children[exercise].textContent = exerciseName(value, exercise);
+    }
+  }
+
+  for (const interval of timer.timeline) {
+    if (interval.exercise === undefined) continue;
+    const names = exerciseNames[categories.indexOf(interval.category)];
+    interval.name = exerciseName(names[interval.exercise], interval.exercise);
+  }
+
+  if (!jump.hidden) {
+    const selected = jumpTarget.value;
+    renderJumpOptions();
+    jumpTarget.value = selected;
+  }
+  renderInterval();
+  exerciseEditor.close();
 }
 
 function readConfig() {
@@ -871,6 +1134,7 @@ function renderInterval() {
   pauseResume.textContent = timer.state === "paused" ? "Resume" : "Pause";
   pauseResume.hidden = complete;
   restart.hidden = complete;
+  editExercises.hidden = timer.state !== "paused";
   jumpToggle.disabled = timer.state === "running" || timer.index === 0;
 
   highlightWorkoutOrder(current);
@@ -908,12 +1172,15 @@ function updateWorkout() {
 
   const cuesActive = timer.state === "running" && !document.hidden && preferences.sound;
   if (!cuesActive) audio.stop();
-  audio.update(timer.visit, seconds, cuesActive);
+  audio.update(timer.visit, seconds, cuesActive, timer.interval, timer.remaining);
   reconcileWakeLock();
 
   if (timer.state === "running" && !document.hidden) {
     const untilNextSecond = timer.remaining - (seconds - 1) * 1000;
-    timeout = setTimeout(updateWorkout, Math.max(4, Math.min(60, untilNextSecond)));
+    const halfway = timer.interval.phase === "on" && timer.interval.duration > 10000
+      ? timer.remaining - timer.interval.duration / 2 : 0;
+    const untilNextCue = halfway > 0 ? Math.min(untilNextSecond, halfway) : untilNextSecond;
+    timeout = setTimeout(updateWorkout, Math.max(4, Math.min(60, untilNextCue)));
   }
 }
 
@@ -982,6 +1249,9 @@ byId("start-over").addEventListener("click", () => {
   showView(false);
   byId("setup-title").focus({ preventScroll: true });
 });
+editExercises.addEventListener("click", openExerciseEditor);
+byId("cancel-exercises").addEventListener("click", () => exerciseEditor.close());
+byId("exercise-editor-form").addEventListener("submit", saveExerciseNames);
 document.addEventListener("visibilitychange", updateWorkout);
 
 initForm();
